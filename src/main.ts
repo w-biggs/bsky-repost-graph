@@ -122,21 +122,23 @@ getRepostsButton?.addEventListener('click', async () => {
 
 	console.log(Array.from(graph.nodeEntries()));
 
+	const maxDownstreamCount = downstreamCountMap.get(sortedNodes[0])!;
+
 	// Initialize random positions for nodes + set size based on influence
 	graph.forEachNode((node) => {
 		graph.setNodeAttribute(node, 'x', Math.random() * 100);
 		graph.setNodeAttribute(node, 'y', Math.random() * 100);
 
-		if (node !== atUri) {
-			const downstreamCount = downstreamCountMap.get(node) ?? 0;
+		const downstreamCount = downstreamCountMap.get(node) ?? 0;
 
-			graph.setNodeAttribute(node, 'size', (downstreamCount + 1) * 10);
+		const newSize = 50 * ((downstreamCount + 1) / (maxDownstreamCount + 1));
 
-			// Only show avatars for top 100 nodes
-			if (!top100Nodes.has(node)) {
-				graph.setNodeAttribute(node, 'type', 'circle');
-				graph.removeNodeAttribute(node, 'image');
-			}
+		graph.setNodeAttribute(node, 'size', newSize);
+
+		// Only show avatars for the top 100 nodes
+		if (!top100Nodes.has(node)) {
+			graph.setNodeAttribute(node, 'type', 'circle');
+			graph.removeNodeAttribute(node, 'image');
 		}
 	});
 
