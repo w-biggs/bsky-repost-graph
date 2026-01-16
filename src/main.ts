@@ -161,10 +161,14 @@ getRepostsButton?.addEventListener('click', async () => {
 	const container = document.getElementById('graph-container');
 	if (container) {
 		container.innerHTML = '';
+		const labelColor = window.matchMedia('(prefers-color-scheme: dark)').matches
+			? 'rgba(255, 255, 255, 0.87)'
+			: '#213547';
 		const renderer = new Sigma(graph, container, {
 			nodeProgramClasses: {
 				image: NodeImageProgram
-			}
+			},
+			labelColor: { color: labelColor }
 		});
 
 		// Add hover functionality to display URIs and createdAt
