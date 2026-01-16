@@ -132,6 +132,11 @@ const chunk = <T>(array: T[], size: number) =>
 	}, []);
 
 const getAvatarURL = async (resolver: DidResolver, profile: ProfileRecord & {did: string}, avatarMap: Map<string, string>) => {
+	const avatarCid = profile.value.avatar?.ref.toString();
+	if (!avatarCid) {
+		return;
+	}
+
 	const resolvedDID = await resolver.resolve(profile.did);
 	const pdsUrl = resolvedDID?.service?.find((service) => service.id === '#atproto_pds')?.serviceEndpoint;
 
@@ -139,7 +144,7 @@ const getAvatarURL = async (resolver: DidResolver, profile: ProfileRecord & {did
 		return;
 	}
 
-	avatarMap.set(profile.did, `${pdsUrl}/xrpc/com.atproto.sync.getBlob?did=${profile.did}&cid=${profile.value.avatar.ref.toString()}`);
+	avatarMap.set(profile.did, `${pdsUrl}/xrpc/com.atproto.sync.getBlob?did=${profile.did}&cid=${avatarCid}`);
 }
 
 export const getAvatarURLsConcurrently = async (resolver: DidResolver, profiles: MapIterator<ProfileRecord & {did: string}>, concurrency = 25) => {

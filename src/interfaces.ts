@@ -40,8 +40,8 @@ export interface RepostRecord extends ComAtprotoRepoGetRecord.OutputSchema {
 export interface ProfileRecord extends ComAtprotoRepoGetRecord.OutputSchema {
 	value: {
 		$type: 'app.bsky.actor.profile';
-		avatar: BlobRef;
-		banner: BlobRef;
+		avatar?: BlobRef;
+		banner?: BlobRef;
 		description: string;
 		displayName: string;
 	};
