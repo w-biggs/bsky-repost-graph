@@ -112,6 +112,3 @@ getRepostsButton?.addEventListener('click', async () => {
 		});
 	}
 });
-
-// gs72-l7l6-3kdp-hiwt
-// 'at://did:plc:r3ke57wfibqm5mpvbtmo4hvq/app.bsky.feed.post/3mcg3zucadc22'
