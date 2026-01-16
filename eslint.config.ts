@@ -1,7 +1,7 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import { defineConfig } from 'eslint/config';
+import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
 	{
@@ -10,5 +10,9 @@ export default defineConfig([
 		extends: ['js/recommended'],
 		languageOptions: { globals: globals.browser }
 	},
-	tseslint.configs.recommended
+	tseslint.configs.recommended,
+	globalIgnores([
+		'node_modules',
+		'dist'
+	])
 ]);
