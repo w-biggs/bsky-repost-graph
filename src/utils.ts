@@ -1,6 +1,6 @@
-// Validate and convert URI to at:// URI
 import type {AtpAgent} from "@atproto/api";
 
+// Validate and convert URI to at:// URI
 export const getAtUri = async (agent: AtpAgent, uri: string) => {
 	if (uri.startsWith('https://')) {
 		// Validate it's a Bluesky post URL
