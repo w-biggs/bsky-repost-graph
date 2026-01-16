@@ -59,11 +59,13 @@ getRepostsButton?.addEventListener('click', async () => {
 	// Add the original post as the root node
 	graph.addNode(atUri, {
 		label: 'Original Post',
-		size: 45,
+		size: 50,
 		color: '#ff6b6b',
 		uri: atUri,
 		createdAt: ''
 	});
+
+	const repostsViaCountMap = new Map<string, number>();
 
 	// Add nodes and edges
 	nodes.forEach((node) => {
@@ -79,20 +81,36 @@ getRepostsButton?.addEventListener('click', async () => {
 		if (node.via) {
 			graph.mergeNode(node.via, {
 				label: node.via,
-				size: 10,
+				size: 15,
 				color: '#4dabf7',
 				uri: node.via,
 			});
+
+			if (repostsViaCountMap.has(node.via)) {
+				repostsViaCountMap.set(node.via, repostsViaCountMap.get(node.via)! + 1);
+			} else {
+				repostsViaCountMap.set(node.via, 1);
+			}
 		}
 
 		// Connect the source to this repost
-		graph.mergeEdge(sourceNode, node.uri);
+		graph.mergeDirectedEdge(sourceNode, node.uri);
 	});
 
-	// Initialize random positions for nodes
+	const maxViaCount = Math.max(...repostsViaCountMap.values());
+
+	// Initialize random positions for nodes + set size based on influence
 	graph.forEachNode((node) => {
 		graph.setNodeAttribute(node, 'x', Math.random() * 100);
 		graph.setNodeAttribute(node, 'y', Math.random() * 100);
+
+		if (node !== atUri) {
+			const viaCount = repostsViaCountMap.get(node);
+
+			const newSize = viaCount ? ((viaCount / maxViaCount) * 15) + 15 : 15;
+
+			graph.setNodeAttribute(node, 'size', newSize);
+		}
 	});
 
 	// Apply force-directed layout
