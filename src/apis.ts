@@ -37,24 +37,15 @@ export const getRepostsFromConstellation = async (atUri: string) => {
 	return allReposts;
 };
 
-export const getRecordsConcurrently = async <T extends ComAtprotoRepoGetRecord.OutputSchema>(agent: AtpAgent, recordQueries: ComAtprotoRepoGetRecord.QueryParams[], concurrency = 10) => {
+export const getRecordsConcurrently = async <T extends ComAtprotoRepoGetRecord.OutputSchema>(agent: AtpAgent, recordQueries: ComAtprotoRepoGetRecord.QueryParams[], concurrency = 10, itemTypeForLogging = 'records') => {
 	const results: RecordResult<T>[] = [];
 
-	for (let i = 0; i < recordQueries.length; i += concurrency) {
-		const batch = recordQueries.slice(i, i + concurrency);
-
-		console.log(`Starting records batch ${i / concurrency} of ${Math.ceil(recordQueries.length / concurrency)}`);
-
-		const batchResults = await Promise.all(batch.map((query) =>
-			agent.com.atproto.repo.getRecord(query)
-				.then((result) => ({ success: result.success, query, data: result.data as T }))
-				.catch((err: XRPCError) => ({ success: false as const, query, error: err }))
-		));
-
-		console.log(`Done records batch ${i / concurrency}`);
-
-		results.push(...batchResults);
-	}
+	await processConcurrently(recordQueries.values(), async (query) => {
+		const result = await agent.com.atproto.repo.getRecord(query)
+			.then((result) => ({ success: result.success, query, data: result.data as T }))
+			.catch((err: XRPCError) => ({ success: false as const, query, error: err }));
+		results.push(result);
+	}, concurrency, itemTypeForLogging)
 
 	return results;
 }
@@ -66,7 +57,7 @@ export const getRepostRecordsConcurrently = async (agent: AtpAgent, backlinkReco
 		rkey: backlinkRecord.rkey
 	}));
 
-	const recordResults = await getRecordsConcurrently<RepostRecord>(agent, recordQueries, 25);
+	const recordResults = await getRecordsConcurrently<RepostRecord>(agent, recordQueries, 25, 'reposts');
 
 	return recordResults.flatMap<RepostRecord & { did: string }>((result) => {
 		if ('error' in result) {
@@ -84,7 +75,7 @@ export const getProfileRecordsConcurrently = async (agent: AtpAgent, dids: strin
 		rkey: 'self'
 	}));
 
-	const recordResults = await getRecordsConcurrently<ProfileRecord>(agent, recordQueries, 10);
+	const recordResults = await getRecordsConcurrently<ProfileRecord>(agent, recordQueries, 10, 'profiles');
 
 	return recordResults.flatMap<ProfileRecord & { did: string }>((result) => {
 		if ('error' in result) {
@@ -152,16 +143,17 @@ export const getAvatarURLsConcurrently = async (resolver: DidResolver, profiles:
 
 	console.log('Getting avatar URLs...');
 
-	await processConcurrently(profiles, async (profile) => getAvatarURL(resolver, profile, avatars), concurrency);
+	await processConcurrently(profiles, async (profile) => getAvatarURL(resolver, profile, avatars), concurrency, 'avatars');
 
 	console.log('Done getting avatar URLs.');
 
 	return avatars;
 }
 
-const processConcurrently = async <T>(iterator: MapIterator<T>, processFn: (item: T) => Promise<void>, concurrency: number) => {
+const processConcurrently = async <T>(iterator: Iterator<T>, processFn: (item: T) => Promise<void>, concurrency: number, itemTypeForLogging = 'items') => {
 	const pool = new Set();
 	let isDone = false;
+	let completed = 0;
 
 	function startNext() {
 		const { value, done } = iterator.next();
@@ -172,6 +164,10 @@ const processConcurrently = async <T>(iterator: MapIterator<T>, processFn: (item
 
 		const promise = processFn(value)
 			.finally(() => {
+				completed++;
+				if (completed % 10 === 0) {
+					console.log(`Processed ${completed} ${itemTypeForLogging}...`);
+				}
 				pool.delete(promise);
 				if (!isDone) {
 					startNext();
