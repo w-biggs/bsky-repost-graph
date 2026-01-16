@@ -1,5 +1,5 @@
-import {type BlobRef, ComAtprotoRepoGetRecord} from "@atproto/api";
-import {XRPCError} from "@atproto/xrpc/src/types.ts";
+import { type BlobRef, ComAtprotoRepoGetRecord } from '@atproto/api';
+import { XRPCError } from '@atproto/xrpc/src/types.ts';
 
 export interface BacklinkRecord {
 	did: string;
@@ -13,15 +13,19 @@ export interface BacklinksResponse {
 	cursor: string | undefined;
 }
 
-export type RecordResult<T extends ComAtprotoRepoGetRecord.OutputSchema = ComAtprotoRepoGetRecord.OutputSchema> = {
-	success: false;
-	query: ComAtprotoRepoGetRecord.QueryParams;
-	error: XRPCError;
-} | {
-	success: boolean;
-	query: ComAtprotoRepoGetRecord.QueryParams;
-	data: T;
-}
+export type RecordResult<
+	T extends ComAtprotoRepoGetRecord.OutputSchema = ComAtprotoRepoGetRecord.OutputSchema
+> =
+	| {
+			success: false;
+			query: ComAtprotoRepoGetRecord.QueryParams;
+			error: XRPCError;
+	  }
+	| {
+			success: boolean;
+			query: ComAtprotoRepoGetRecord.QueryParams;
+			data: T;
+	  };
 
 interface BaseRecord {
 	uri: string;

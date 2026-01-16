@@ -1,16 +1,18 @@
-import './style.css'
+import './style.css';
 import { AtpAgent } from '@atproto/api';
 import Graph from 'graphology';
 import Sigma from 'sigma';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
-import {getAtUri} from "./utils.ts";
-import type {RepostNode} from "./interfaces.ts";
+import { getAtUri } from './utils.ts';
+import type { RepostNode } from './interfaces.ts';
 import {
-	getProfileRecordsConcurrently, getRepostRecordsConcurrently, getRepostsFromConstellation,
+	getProfileRecordsConcurrently,
+	getRepostRecordsConcurrently,
+	getRepostsFromConstellation,
 	getAvatarURLsConcurrently
-} from "./apis.ts";
-import {NodeImageProgram} from "@sigma/node-image";
-import { DidResolver } from "@atproto/identity";
+} from './apis.ts';
+import { NodeImageProgram } from '@sigma/node-image';
+import { DidResolver } from '@atproto/identity';
 
 const uriInput = document.getElementById('uri') as HTMLInputElement;
 const getRepostsButton = document.getElementById('get-reposts-button');
@@ -41,20 +43,22 @@ getRepostsButton?.addEventListener('click', async () => {
 	// TODO: Only get avatars for nodes > 20px wide on screen
 	const avatarMap = await getAvatarURLsConcurrently(didResolver, profileMap.values());
 
-	const nodes = await Promise.all(repostRecords.map(async (record): Promise<RepostNode> => {
-		const profile = profileMap.get(record.did);
-		const avatarUrl = avatarMap.get(record.did);
-		return {
-			label: profile?.value.displayName ?? record.did,
-			size: 10,
-			color: '#4dabf7',
-			uri: record.uri,
-			via: (record.value.via as { cid: string, uri: string })?.uri,
-			createdAt: record.value.createdAt as string,
-			type: avatarUrl ? 'image' : 'circle',
-			image: avatarUrl
-		};
-	}));
+	const nodes = await Promise.all(
+		repostRecords.map(async (record): Promise<RepostNode> => {
+			const profile = profileMap.get(record.did);
+			const avatarUrl = avatarMap.get(record.did);
+			return {
+				label: profile?.value.displayName ?? record.did,
+				size: 10,
+				color: '#4dabf7',
+				uri: record.uri,
+				via: (record.value.via as { cid: string; uri: string })?.uri,
+				createdAt: record.value.createdAt as string,
+				type: avatarUrl ? 'image' : 'circle',
+				image: avatarUrl
+			};
+		})
+	);
 
 	console.log(nodes);
 
