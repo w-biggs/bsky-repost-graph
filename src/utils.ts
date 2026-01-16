@@ -4,7 +4,7 @@ import type { AtpAgent } from '@atproto/api';
 export const getAtUri = async (agent: AtpAgent, uri: string) => {
 	if (uri.startsWith('https://')) {
 		// Validate it's a Bluesky post URL
-		const bskyUrlMatch = uri.match(/https:\/\/bsky\.app\/profile\/([^\/]+)\/post\/([^\/\?]+)/);
+		const bskyUrlMatch = uri.match(/https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([^/?]+)/);
 		if (!bskyUrlMatch) {
 			throw new Error(
 				`Invalid Bluesky post URL. Expected format: https://bsky.app/profile/{handle}/post/{postId}. Received: ${uri}`

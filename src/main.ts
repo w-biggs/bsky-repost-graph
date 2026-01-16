@@ -24,9 +24,9 @@ const agent = new AtpAgent({
 const didResolver = new DidResolver({});
 
 getRepostsButton?.addEventListener('click', async () => {
-	let atUri = await getAtUri(agent, uriInput.value.trim());
+	const atUri = await getAtUri(agent, uriInput.value.trim());
 
-	const originDID = atUri.match(/at:\/\/([^\/]+)\/.+/)?.[1];
+	const originDID = atUri.match(/at:\/\/([^/]+)\/.+/)?.[1];
 
 	const allReposts = await getRepostsFromConstellation(atUri);
 
@@ -87,7 +87,7 @@ getRepostsButton?.addEventListener('click', async () => {
 
 		/**
 		 * If the source is a via node, create that node in case it hasn't been created yet
-		 * (mergeNode will ensure this has the needed details later)
+		 * (mergeNode will ensure this has the necessary details later)
 		 */
 		if (node.via) {
 			graph.mergeNode(node.via, {});
