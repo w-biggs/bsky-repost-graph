@@ -24,8 +24,10 @@
   },
   "description": "Build a repost graph for how a Bluesky post has spread",
   "dependencies": {
-    "@atproto/api": "^0.18.15",
-    "@atproto/identity": "^0.4.10",
+    "@atcute/atproto": "^3.1.10",
+    "@atcute/bluesky": "^3.2.15",
+    "@atcute/client": "^4.2.1",
+    "@atcute/identity-resolver": "^1.2.2",
     "@sigma/node-image": "^3.0.0",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",

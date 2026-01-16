@@ -1,7 +1,7 @@
-import type { AtpAgent } from '@atproto/api';
+import { Client } from '@atcute/client';
 
 // Validate and convert URI to at:// URI
-export const getAtUri = async (agent: AtpAgent, uri: string) => {
+export const getAtUri = async (client: Client, uri: string) => {
 	if (uri.startsWith('https://')) {
 		// Validate it's a Bluesky post URL
 		const bskyUrlMatch = uri.match(/https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([^/?]+)/);
@@ -11,17 +11,22 @@ export const getAtUri = async (agent: AtpAgent, uri: string) => {
 			);
 		}
 
-		const handle = bskyUrlMatch[1];
+		const handle = bskyUrlMatch[1] as `${string}.${string}`;
 		const postId = bskyUrlMatch[2];
 
 		// Resolve handle to DID
-		try {
-			const resolveResponse = await agent.resolveHandle({ handle });
+		const resolveResponse = await client.get('com.atproto.identity.resolveHandle', {
+			params: { handle }
+		});
+
+		if (resolveResponse.ok) {
 			const did = resolveResponse.data.did;
 			return `at://${did}/app.bsky.feed.post/${postId}`;
-		} catch (error) {
-			throw new Error(`Failed to resolve handle: ${error}`);
 		}
+
+		throw new Error(
+			`Failed to resolve handle: ${resolveResponse.data.error}: ${resolveResponse.data.message}`
+		);
 	}
 	if (uri.startsWith('at://')) {
 		// Basic validation for at:// URI

@@ -1,47 +1,49 @@
 import './style.css';
-import { AtpAgent } from '@atproto/api';
 import Graph from 'graphology';
 import Sigma from 'sigma';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
 import { getAtUri } from './utils.ts';
 import type { RepostNode } from './interfaces.ts';
 import {
+	getAvatarURLsConcurrently,
 	getProfileRecordsConcurrently,
 	getRepostRecordsConcurrently,
-	getRepostsFromConstellation,
-	getAvatarURLsConcurrently
+	getRepostsFromConstellation
 } from './apis.ts';
 import { NodeImageProgram } from '@sigma/node-image';
-import { DidResolver } from '@atproto/identity';
+import { Client, simpleFetchHandler } from '@atcute/client';
+import type { Did } from '@atcute/lexicons';
+import { PlcDidDocumentResolver } from '@atcute/identity-resolver';
 
 const uriInput = document.getElementById('uri') as HTMLInputElement;
 const getRepostsButton = document.getElementById('get-reposts-button');
 
 // TODO: use AtCute maybe instead
-const agent = new AtpAgent({
-	service: 'https://bsky.social'
+const client = new Client({
+	handler: simpleFetchHandler({ service: 'https://public.api.bsky.app' })
 });
-const didResolver = new DidResolver({});
+
+const resolver = new PlcDidDocumentResolver();
 
 getRepostsButton?.addEventListener('click', async () => {
-	const atUri = await getAtUri(agent, uriInput.value.trim());
+	const atUri = await getAtUri(client, uriInput.value.trim());
 
-	const originDID = atUri.match(/at:\/\/([^/]+)\/.+/)?.[1];
+	const originDID = atUri.match(/at:\/\/([^/]+)\/.+/)?.[1] as Did<'plc'>;
 
 	const allReposts = await getRepostsFromConstellation(atUri);
 
-	const repostRecords = await getRepostRecordsConcurrently(agent, allReposts);
+	const repostRecords = await getRepostRecordsConcurrently(client, allReposts);
 
 	const repostDIDs = Array.from(new Set(allReposts.map((repost) => repost.did)));
 
 	const allDIDs = originDID ? [...repostDIDs, originDID] : repostDIDs;
 
-	const profiles = await getProfileRecordsConcurrently(agent, allDIDs);
+	const profiles = await getProfileRecordsConcurrently(client, allDIDs);
 
 	const profileMap = new Map(profiles.map((profile) => [profile.did, profile]));
 
 	// TODO: Only get avatars for nodes > 20px wide on screen
-	const avatarMap = await getAvatarURLsConcurrently(didResolver, profileMap.values());
+	const avatarMap = await getAvatarURLsConcurrently(resolver, profileMap.values());
 
 	const nodes = await Promise.all(
 		repostRecords.map(async (record): Promise<RepostNode> => {

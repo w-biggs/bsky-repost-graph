@@ -1,10 +1,15 @@
-import { type BlobRef, ComAtprotoRepoGetRecord } from '@atproto/api';
-import { XRPCError } from '@atproto/xrpc/src/types.ts';
+import type { ComAtprotoRepoGetRecord } from '@atcute/atproto';
+import type { XRPCErrorPayload } from '@atcute/client';
+import type { Did, InferInput } from '@atcute/lexicons';
+import type { Records } from '@atcute/lexicons/ambient';
+import type { AppBskyActorProfile, AppBskyFeedRepost } from '@atcute/bluesky';
+
+export type RecordType = keyof Records;
 
 export interface BacklinkRecord {
-	did: string;
-	collection: string;
-	rkey: string;
+	did: Did<'plc'>;
+	collection: AppBskyFeedRepost.Main['$type'];
+	rkey: ComAtprotoRepoGetRecord.$params['rkey'];
 }
 
 export interface BacklinksResponse {
@@ -13,43 +18,25 @@ export interface BacklinksResponse {
 	cursor: string | undefined;
 }
 
-export type RecordResult<
-	T extends ComAtprotoRepoGetRecord.OutputSchema = ComAtprotoRepoGetRecord.OutputSchema
-> =
+export type RecordResult<T extends RecordType> =
 	| {
 			success: false;
-			query: ComAtprotoRepoGetRecord.QueryParams;
-			error: XRPCError;
+			query: ComAtprotoRepoGetRecord.$params;
+			error: XRPCErrorPayload;
 	  }
 	| {
-			success: boolean;
-			query: ComAtprotoRepoGetRecord.QueryParams;
-			data: T;
+			success: true;
+			query: ComAtprotoRepoGetRecord.$params;
+			data: RecordOutput<T>;
 	  };
 
-interface BaseRecord {
-	uri: string;
-	cid?: string;
-}
+export type RecordOutput<T extends RecordType> = ComAtprotoRepoGetRecord.$output & {
+	value: InferInput<Records[T]>;
+};
 
-export interface RepostRecord extends ComAtprotoRepoGetRecord.OutputSchema {
-	value: {
-		$type: 'app.bsky.feed.repost';
-		subject: BaseRecord;
-		via?: BaseRecord;
-		createdAt: string; // ISO date string, i.e. 2026-01-11T10:37:18.839Z
-	};
-}
+export type RepostRecord = RecordOutput<AppBskyFeedRepost.Main['$type']>;
 
-export interface ProfileRecord extends ComAtprotoRepoGetRecord.OutputSchema {
-	value: {
-		$type: 'app.bsky.actor.profile';
-		avatar?: BlobRef;
-		banner?: BlobRef;
-		description: string;
-		displayName: string;
-	};
-}
+export type ProfileRecord = RecordOutput<AppBskyActorProfile.Main['$type']>;
 
 export interface RepostNode {
 	label: string;

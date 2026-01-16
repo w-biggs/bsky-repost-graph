@@ -1,14 +1,18 @@
-import { type AtpAgent, ComAtprotoRepoGetRecord } from '@atproto/api';
 import type {
 	BacklinkRecord,
 	BacklinksResponse,
 	ProfileRecord,
+	RecordOutput,
 	RecordResult,
+	RecordType,
 	RepostRecord
 } from './interfaces.ts';
-import type * as AppBskyActorDefs from '@atproto/api/src/client/types/app/bsky/actor/defs.ts';
-import { XRPCError } from '@atproto/xrpc/src/types.ts';
-import type { DidResolver } from '@atproto/identity';
+import { Client } from '@atcute/client';
+import type { ComAtprotoRepoGetRecord } from '@atcute/atproto';
+import type { Did } from '@atcute/lexicons';
+import { isLegacyBlob } from '@atcute/lexicons/interfaces';
+import type { AppBskyActorGetProfiles } from '@atcute/bluesky';
+import type { PlcDidDocumentResolver } from '@atcute/identity-resolver';
 
 export const getRepostsFromConstellation = async (atUri: string) => {
 	const allReposts: BacklinkRecord[] = [];
@@ -39,9 +43,9 @@ export const getRepostsFromConstellation = async (atUri: string) => {
 	return allReposts;
 };
 
-export const getRecordsConcurrently = async <T extends ComAtprotoRepoGetRecord.OutputSchema>(
-	agent: AtpAgent,
-	recordQueries: ComAtprotoRepoGetRecord.QueryParams[],
+export const getRecordsConcurrently = async <T extends RecordType>(
+	client: Client,
+	recordQueries: ComAtprotoRepoGetRecord.$params[],
 	concurrency = 10,
 	itemTypeForLogging = 'records'
 ) => {
@@ -50,11 +54,15 @@ export const getRecordsConcurrently = async <T extends ComAtprotoRepoGetRecord.O
 	await processConcurrently(
 		recordQueries.values(),
 		async (query) => {
-			const result = await agent.com.atproto.repo
-				.getRecord(query)
-				.then((result) => ({ success: result.success, query, data: result.data as T }))
-				.catch((err: XRPCError) => ({ success: false as const, query, error: err }));
-			results.push(result);
+			const result = await client.get('com.atproto.repo.getRecord', {
+				params: query
+			});
+			if (result.ok) {
+				results.push({ success: true, query, data: result.data as RecordOutput<T> });
+				return;
+			}
+			results.push({ success: false, query, error: result.data });
+			return;
 		},
 		concurrency,
 		itemTypeForLogging
@@ -64,7 +72,7 @@ export const getRecordsConcurrently = async <T extends ComAtprotoRepoGetRecord.O
 };
 
 export const getRepostRecordsConcurrently = async (
-	agent: AtpAgent,
+	client: Client,
 	backlinkRecords: BacklinkRecord[]
 ) => {
 	const recordQueries = backlinkRecords.map((backlinkRecord) => ({
@@ -73,79 +81,71 @@ export const getRepostRecordsConcurrently = async (
 		rkey: backlinkRecord.rkey
 	}));
 
-	const recordResults = await getRecordsConcurrently<RepostRecord>(
-		agent,
+	const recordResults = await getRecordsConcurrently<BacklinkRecord['collection']>(
+		client,
 		recordQueries,
 		25,
 		'reposts'
 	);
 
-	return recordResults.flatMap<RepostRecord & { did: string }>((result) => {
+	return recordResults.flatMap<RepostRecord & { did: Did<'plc'> }>((result) => {
 		if ('error' in result) {
 			console.error('Error fetching repost record:', result.error, result.query);
 			return [];
 		}
-		return [{ ...result.data, did: result.query.repo }];
+		return [{ ...result.data, did: result.query.repo as Did<'plc'> }];
 	});
 };
 
-export const getProfileRecordsConcurrently = async (agent: AtpAgent, dids: string[]) => {
+export const getProfileRecordsConcurrently = async (client: Client, dids: Did<'plc'>[]) => {
 	const recordQueries = dids.map((did) => ({
 		repo: did,
-		collection: 'app.bsky.actor.profile',
+		collection: 'app.bsky.actor.profile' as const,
 		rkey: 'self'
 	}));
 
-	const recordResults = await getRecordsConcurrently<ProfileRecord>(
-		agent,
+	const recordResults = await getRecordsConcurrently<'app.bsky.actor.profile'>(
+		client,
 		recordQueries,
 		10,
 		'profiles'
 	);
 
-	return recordResults.flatMap<ProfileRecord & { did: string }>((result) => {
+	return recordResults.flatMap<ProfileRecord & { did: Did<'plc'> }>((result) => {
 		if ('error' in result) {
 			console.error(`Error fetching profile record for ${result.query.repo}:`, result.error);
 			return [];
 		}
-		return [{ ...result.data, did: result.query.repo }];
+		return [{ ...result.data, did: result.query.repo as Did<'plc'> }];
 	});
 };
 
 // Requires auth, keeping code for if I add optional auth later
 export const getChunkedProfilesConcurrently = async (
-	agent: AtpAgent,
-	dids: string[],
+	client: Client,
+	dids: Did<'plc'>[],
 	concurrency = 10
 ) => {
-	const results: AppBskyActorDefs.ProfileViewDetailed[] = [];
+	const results: AppBskyActorGetProfiles.$output['profiles'][] = [];
 
 	const didChunks = chunk(dids, 25);
 
-	for (let i = 0; i < didChunks.length; i += concurrency) {
-		const batch = didChunks.slice(i, i + concurrency);
-
-		console.log(
-			`Starting profiles batch ${i / concurrency} of ${Math.ceil(didChunks.length / concurrency)}`
-		);
-
-		const batchResults = (
-			await Promise.all(
-				batch.map((batchDids) =>
-					agent
-						.getProfiles({ actors: batchDids })
-						.then((result) => result.data.profiles)
-						.catch((err: XRPCError) => {
-							console.error(`Error fetching profiles for ${batchDids}:`, err);
-						})
-				)
-			)
-		).flatMap((result) => (result ? [...result] : []));
-
-		console.log(`Done profiles batch ${i / concurrency}`);
-
-		results.push(...batchResults);
-	}
+	await processConcurrently(
+		didChunks.values(),
+		async (dids) => {
+			const result = await client.get('app.bsky.actor.getProfiles', {
+				params: { actors: dids }
+			});
+			if (result.ok) {
+				results.push(result.data.profiles);
+				return;
+			}
+			console.error(`Error fetching profiles for ${dids}:`, result.data);
+			return;
+		},
+		concurrency,
+		'profiles'
+	);
 
 	return results;
 };
@@ -159,13 +159,14 @@ const chunk = <T>(array: T[], size: number) =>
 	}, []);
 
 export const getAvatarURL = async (
-	resolver: DidResolver,
-	profile: ProfileRecord & { did: string }
+	resolver: PlcDidDocumentResolver,
+	profile: ProfileRecord & { did: Did<'plc'> }
 ) => {
-	const avatarCid = profile.value.avatar?.ref.toString();
-	if (!avatarCid) {
+	const avatar = profile.value.avatar;
+	if (!avatar) {
 		return;
 	}
+	const avatarCid = isLegacyBlob(avatar) ? avatar.cid : avatar.ref.$link;
 
 	const resolvedDID = await resolver.resolve(profile.did);
 	const pdsUrl = resolvedDID?.service?.find(
@@ -180,8 +181,8 @@ export const getAvatarURL = async (
 };
 
 export const getAvatarURLsConcurrently = async (
-	resolver: DidResolver,
-	profiles: MapIterator<ProfileRecord & { did: string }>,
+	resolver: PlcDidDocumentResolver,
+	profiles: MapIterator<ProfileRecord & { did: Did<'plc'> }>,
 	concurrency = 25
 ) => {
 	const avatars = new Map<string, string>();
