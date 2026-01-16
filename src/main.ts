@@ -24,24 +24,29 @@ const didResolver = new DidResolver({});
 getRepostsButton?.addEventListener('click', async () => {
 	let atUri = await getAtUri(agent, uriInput.value.trim());
 
+	const originDID = atUri.match(/at:\/\/([^\/]+)\/.+/)?.[1];
+
 	const allReposts = await getRepostsFromConstellation(atUri);
 
 	const repostRecords = await getRepostRecordsConcurrently(agent, allReposts);
 
 	const repostDIDs = Array.from(new Set(allReposts.map((repost) => repost.did)));
 
-	const repostProfiles = await getProfileRecordsConcurrently(agent, repostDIDs);
+	const allDIDs = originDID ? [...repostDIDs, originDID] : repostDIDs;
 
-	const profileMap = new Map(repostProfiles.map((profile) => [profile.did, profile]));
+	const profiles = await getProfileRecordsConcurrently(agent, allDIDs);
 
+	const profileMap = new Map(profiles.map((profile) => [profile.did, profile]));
+
+	// TODO: Only get avatars for nodes > 20px wide on screen
 	const avatarMap = await getAvatarURLsConcurrently(didResolver, profileMap.values());
 
 	const nodes = await Promise.all(repostRecords.map(async (record): Promise<RepostNode> => {
 		const profile = profileMap.get(record.did);
 		const avatarUrl = avatarMap.get(record.did);
 		return {
-			label: profile?.value.displayName ?? record.uri,
-			size: 30,
+			label: profile?.value.displayName ?? record.did,
+			size: 10,
 			color: '#4dabf7',
 			uri: record.uri,
 			via: (record.value.via as { cid: string, uri: string })?.uri,
@@ -57,15 +62,17 @@ getRepostsButton?.addEventListener('click', async () => {
 	const graph = new Graph();
 
 	// Add the original post as the root node
+	const rootProfile = originDID ? profileMap.get(originDID) : undefined;
+	const rootAvatarUrl = originDID ? avatarMap.get(originDID) : undefined;
 	graph.addNode(atUri, {
-		label: 'Original Post',
-		size: 50,
+		label: rootProfile?.value.displayName ?? originDID,
+		size: (allReposts.length + 1) * 10,
 		color: '#ff6b6b',
 		uri: atUri,
-		createdAt: ''
+		createdAt: '',
+		type: rootAvatarUrl ? 'image' : 'circle',
+		image: rootAvatarUrl
 	});
-
-	const repostsViaCountMap = new Map<string, number>();
 
 	// Add nodes and edges
 	nodes.forEach((node) => {
@@ -79,25 +86,41 @@ getRepostsButton?.addEventListener('click', async () => {
 		 * (mergeNode will ensure this has the needed details later)
 		 */
 		if (node.via) {
-			graph.mergeNode(node.via, {
-				label: node.via,
-				size: 15,
-				color: '#4dabf7',
-				uri: node.via,
-			});
-
-			if (repostsViaCountMap.has(node.via)) {
-				repostsViaCountMap.set(node.via, repostsViaCountMap.get(node.via)! + 1);
-			} else {
-				repostsViaCountMap.set(node.via, 1);
-			}
+			graph.mergeNode(node.via, {});
 		}
 
 		// Connect the source to this repost
 		graph.mergeDirectedEdge(sourceNode, node.uri);
 	});
 
-	const maxViaCount = Math.max(...repostsViaCountMap.values());
+	// Calculate downstream node counts (nodes reachable from each node)
+	const downstreamCountMap = new Map<string, number>();
+
+	const countDownstream = (nodeUri: string, visited = new Set<string>()): number => {
+		if (visited.has(nodeUri)) return 0;
+		visited.add(nodeUri);
+
+		let count = 0;
+		graph.forEachOutNeighbor(nodeUri, (neighbor) => {
+			count += 1 + countDownstream(neighbor, visited);
+		});
+
+		return count;
+	};
+
+	graph.forEachNode((node) => {
+		downstreamCountMap.set(node, countDownstream(node));
+	});
+
+	// Get the top 100 nodes by downstream count
+	const sortedNodes = Array.from(downstreamCountMap.entries())
+		.sort((a, b) => b[1] - a[1])
+		.slice(0, 100)
+		.map(([nodeUri]) => nodeUri);
+
+	const top100Nodes = new Set(sortedNodes);
+
+	console.log(Array.from(graph.nodeEntries()));
 
 	// Initialize random positions for nodes + set size based on influence
 	graph.forEachNode((node) => {
@@ -105,11 +128,15 @@ getRepostsButton?.addEventListener('click', async () => {
 		graph.setNodeAttribute(node, 'y', Math.random() * 100);
 
 		if (node !== atUri) {
-			const viaCount = repostsViaCountMap.get(node);
+			const downstreamCount = downstreamCountMap.get(node) ?? 0;
 
-			const newSize = viaCount ? ((viaCount / maxViaCount) * 15) + 15 : 15;
+			graph.setNodeAttribute(node, 'size', (downstreamCount + 1) * 10);
 
-			graph.setNodeAttribute(node, 'size', newSize);
+			// Only show avatars for top 100 nodes
+			if (!top100Nodes.has(node)) {
+				graph.setNodeAttribute(node, 'type', 'circle');
+				graph.removeNodeAttribute(node, 'image');
+			}
 		}
 	});
 

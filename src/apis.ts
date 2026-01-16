@@ -122,7 +122,7 @@ const chunk = <T>(array: T[], size: number) =>
 		return acc;
 	}, []);
 
-const getAvatarURL = async (resolver: DidResolver, profile: ProfileRecord & {did: string}, avatarMap: Map<string, string>) => {
+export const getAvatarURL = async (resolver: DidResolver, profile: ProfileRecord & {did: string}) => {
 	const avatarCid = profile.value.avatar?.ref.toString();
 	if (!avatarCid) {
 		return;
@@ -135,7 +135,7 @@ const getAvatarURL = async (resolver: DidResolver, profile: ProfileRecord & {did
 		return;
 	}
 
-	avatarMap.set(profile.did, `${pdsUrl}/xrpc/com.atproto.sync.getBlob?did=${profile.did}&cid=${avatarCid}`);
+	return `${pdsUrl}/xrpc/com.atproto.sync.getBlob?did=${profile.did}&cid=${avatarCid}`;
 }
 
 export const getAvatarURLsConcurrently = async (resolver: DidResolver, profiles: MapIterator<ProfileRecord & {did: string}>, concurrency = 25) => {
@@ -143,7 +143,12 @@ export const getAvatarURLsConcurrently = async (resolver: DidResolver, profiles:
 
 	console.log('Getting avatar URLs...');
 
-	await processConcurrently(profiles, async (profile) => getAvatarURL(resolver, profile, avatars), concurrency, 'avatars');
+	await processConcurrently(profiles, async (profile) => {
+		const avatarURL = await getAvatarURL(resolver, profile);
+		if (avatarURL) {
+			avatars.set(profile.did, avatarURL);
+		}
+	}, concurrency, 'avatars');
 
 	console.log('Done getting avatar URLs.');
 
